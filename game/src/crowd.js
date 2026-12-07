@@ -198,15 +198,15 @@ export function drawStadium(ctx) {
 // the wave travelling away from the goal that was scored in.
 export function drawCrowdWave(ctx, state) {
   if (state.phase !== 'goal') return;
-  const age = state.time - state.goal.time;
-  const team = SIDES[state.goal.team];
+  const sinceGoal = state.time - state.goal.time;
+  const scoringSide = SIDES[state.goal.team];
   ctx.save();
-  for (const person of FANS) {
-    const fromGoal = (state.goal.side > 0 ? 1280 - person.x : person.x) / 1280;
-    const pulse = Math.max(0, Math.sin((age * 1.73 - fromGoal * 0.72 - person.delay * 0.34) * Math.PI * 1.85));
+  for (const fan of FANS) {
+    const fromGoal = (state.goal.side > 0 ? 1280 - fan.x : fan.x) / 1280;
+    const pulse = Math.max(0, Math.sin((sinceGoal * 1.73 - fromGoal * 0.72 - fan.delay * 0.34) * Math.PI * 1.85));
     if (pulse < 0.22) continue;
-    ctx.globalAlpha = pulse * clamp(1.25 - age * 0.44, 0, 1);
-    drawFan(ctx, person, pulse * (person.near ? 8 : 11), team.light);
+    ctx.globalAlpha = pulse * clamp(1.25 - sinceGoal * 0.44, 0, 1);
+    drawFan(ctx, fan, pulse * (fan.near ? 8 : 11), scoringSide.light);
   }
   ctx.restore();
 }
@@ -215,22 +215,22 @@ export function drawCrowdWave(ctx, state) {
 // that names the scorer (goalTelop) next to the big GOAL!.
 export function drawGoalCelebration(ctx, state) {
   if (state.phase !== 'goal') return;
-  const age = state.time - state.goal.time;
+  const sinceGoal = state.time - state.goal.time;
   const scoringSide = SIDES[state.goal.team];
-  const netPx = project(state.goal.x, state.goal.y);
+  const netPoint = project(state.goal.x, state.goal.y);
   ctx.save();
-  ctx.globalAlpha = clamp(1.5 - age * 0.42, 0, 1);
+  ctx.globalAlpha = clamp(1.5 - sinceGoal * 0.42, 0, 1);
   for (const piece of CONFETTI) {
     const nearNet = piece.y > 0.64;
     const px = nearNet
-      ? netPx.x - state.goal.side * piece.x * 216 + piece.drift * (25 + age * 98)
-      : 55 + piece.x * 1170 + piece.drift * age * 77;
+      ? netPoint.x - state.goal.side * piece.x * 216 + piece.drift * (25 + sinceGoal * 98)
+      : 55 + piece.x * 1170 + piece.drift * sinceGoal * 77;
     const py = nearNet
-      ? netPx.y - 45 - piece.y * 160 + age * 150 * piece.x
-      : 116 + piece.y * 285 + age * 68 * (0.2 + piece.x);
+      ? netPoint.y - 45 - piece.y * 160 + sinceGoal * 150 * piece.x
+      : 116 + piece.y * 285 + sinceGoal * 68 * (0.2 + piece.x);
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(piece.turn + age * (1 + piece.x * 5));
+    ctx.rotate(piece.turn + sinceGoal * (1 + piece.x * 5));
     ctx.fillStyle = piece.color;
     if (piece.x > 0.64) {
       ctx.beginPath();

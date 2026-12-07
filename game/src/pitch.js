@@ -181,12 +181,12 @@ function paintGoal(ctx, state, side) {
   const goalLineX = side === 1 ? width : 0;
   const mouthTop = (height - mouth) / 2;
   const mouthBottom = (height + mouth) / 2;
-  const sinceGoal = state.goal && state.goal.side === side ? state.time - state.goal.time : 10;
-  const ripple = state.phase === 'goal' ? clamp(1 - sinceGoal / 0.93, 0, 1) : 0;
+  const goalAge = state.goal && state.goal.side === side ? state.time - state.goal.time : 10;
+  const netRipple = state.phase === 'goal' ? clamp(1 - goalAge / 0.93, 0, 1) : 0;
 
   const netPoint = (along, across, up) => {
-    const wave = ripple * along
-      * Math.sin(across * 14 - sinceGoal * 30)
+    const wave = netRipple * along
+      * Math.sin(across * 14 - goalAge * 30)
       * Math.sin(up * Math.PI * 0.83) * 8;
     return [
       goalLineX + side * (depth * along + wave),

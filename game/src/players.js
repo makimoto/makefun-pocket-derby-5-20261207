@@ -227,15 +227,15 @@ function drawLegs(ctx, player, stride, lift, keeperColour) {
 export function drawPlayer(ctx, player, selected, time) {
   const side = SIDES[player.team];
   const isKeeper = player.role === 'keeper';
-  const anchor = project(player.x, player.y);
-  const scale = mix(0.92, 1.14, player.y / FIELD.height);
+  const playerAnchor = project(player.x, player.y);
+  const playerScale = mix(0.92, 1.14, player.y / FIELD.height);
   const speedNow = Math.hypot(player.vx, player.vy);
-  const stride = Math.sin(player.gait) * Math.min(1, speedNow / 94);
-  const lift = Math.abs(stride) * 2;
+  const strideSwing = Math.sin(player.gait) * Math.min(1, speedNow / 94);
+  const strideLift = Math.abs(strideSwing) * 2;
 
   ctx.save();
-  ctx.translate(anchor.x, anchor.y);
-  ctx.scale(scale, scale);
+  ctx.translate(playerAnchor.x, playerAnchor.y);
+  ctx.scale(playerScale, playerScale);
 
   // Ground shadow.
   ctx.fillStyle = '#061e2180';
@@ -253,10 +253,10 @@ export function drawPlayer(ctx, player, selected, time) {
     ellipseStroke(ctx, 19, 9);
   }
 
-  drawLegs(ctx, player, stride, lift, isKeeper ? side.keeper : side.light);
+  drawLegs(ctx, player, strideSwing, strideLift, isKeeper ? side.keeper : side.light);
 
   // Torso: a simple shirt silhouette with shaded sleeves.
-  ctx.translate(0, -lift);
+  ctx.translate(0, -strideLift);
   ctx.beginPath();
   ctx.moveTo(-9, -31);
   ctx.lineTo(-17, -26);
