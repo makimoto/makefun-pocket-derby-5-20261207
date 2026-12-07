@@ -1,141 +1,254 @@
-// Drawing only: the world's state and the current screen in, pixels out. The 1280x720 playfield
-// is scaled to fit the window and centred, the margin filled with the backdrop colour. Flat
-// rectangles and circles, canvas text for the HUD and the panels. Text that holds a number is
-// rebuilt only when the number changes, so a frame allocates nothing.
-import { FIELD, FONT, LIVES, PALETTE } from './config.js';
-import { KIND_COIN } from './world.js';
+import { drawBall, drawBallTrails } from './ball.js';
+import { distance, MATCH_TICKS, SIDES, STAGE } from './config.js';
+import { drawCrowdWave, drawGoalCelebration, drawStadium } from './crowd.js';
+import { goalTelop, matchClock } from './match.js';
+import { drawRun } from './passing.js';
+import { drawGoals, drawPitch } from './pitch.js';
+import { attackDirection, drawPlayer } from './players.js';
+import { drawPressure } from './pressing.js';
+import { drawPower } from './shooting.js';
+import { TIRED_STAMINA } from './stamina.js';
 
-export const SCREEN_TITLE = 'title';
-export const SCREEN_PLAY = 'play';
-export const SCREEN_PAUSED = 'paused';
-export const SCREEN_OVER = 'over';
+const IVORY = '#f8f4da';
+const MUTED = '#adc2bf';
+const LINE = '#34565b';
+const SANS = '"DejaVu Sans", sans-serif';
+const MONO = '"DejaVu Sans Mono", monospace';
 
-/** The panel's width; its height grows with its lines: room for the title, the lines and the prompt. */
-const PANEL = { width: 600, top: 134, line: 34, bottom: 70 };
-const LIFE_SIZE = 20;
-const LIFE_GAP = 8;
+function type(ctx, value, x, y, size, color = IVORY, options = {}) {
+  ctx.textAlign = options.align ?? 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${options.italic ? 'italic ' : ''}${options.weight ?? 700} ${size}px ${options.mono ? MONO : SANS}`;
+  ctx.letterSpacing = options.track ?? '0px';
+  ctx.fillStyle = color;
+  ctx.fillText(value, x, y);
+  ctx.letterSpacing = '0px';
+}
 
-function cachedLabel(prefix) {
-  let value = -1;
-  let text = '';
-  return function label(next) {
-    if (next !== value) {
-      value = next;
-      text = prefix + next;
+function panel(ctx, x, y, width, height, fill, border, radius = 6) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, radius);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (border) {
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+function polygon(ctx, points, fill) {
+  ctx.beginPath();
+  for (const [x, y] of points) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+function drawBrand(ctx) {
+  polygon(ctx, [[47, 26], [96, 26], [89, 75], [45, 88], [36, 77]], '#e8ad55');
+  polygon(ctx, [[49, 31], [90, 31], [84, 71], [48, 81], [42, 75]], '#142a30');
+  polygon(ctx, [[55, 35], [86, 35], [81, 68], [48, 77], [47, 71]], '#233f41');
+  type(ctx, '5', 66, 56, 35, '#ffe4a9', { align: 'center', weight: 900, italic: true });
+  type(ctx, 'POCKET', 109, 43, 24, IVORY, { weight: 900, track: '0.065em' });
+  type(ctx, 'DERBY 5', 109, 72, 29, IVORY, { weight: 900, track: '0.015em' });
+}
+
+function drawScoreboard(ctx, state) {
+  const tone = ctx.createLinearGradient(0, 0, 0, 119);
+  tone.addColorStop(0, '#101c2a');
+  tone.addColorStop(1, '#0d212b');
+  ctx.fillStyle = tone;
+  ctx.fillRect(0, 0, STAGE.width, 116);
+  ctx.fillStyle = '#65827b';
+  ctx.fillRect(0, 114, STAGE.width, 2);
+  drawBrand(ctx);
+
+  panel(ctx, 310, 20, 660, 78, '#0a1924', '#556f72', 5);
+  polygon(ctx, [[311, 21], [521, 21], [501, 97], [311, 97]], '#573d2b');
+  polygon(ctx, [[758, 21], [969, 21], [969, 97], [778, 97]], '#153f43');
+  polygon(ctx, [[311, 21], [521, 21], [519, 26], [311, 26]], SIDES[0].light);
+  polygon(ctx, [[758, 21], [969, 21], [969, 26], [759, 26]], SIDES[1].light);
+  polygon(ctx, [[496, 26], [512, 26], [492, 97], [476, 97]], '#bd854a2d');
+  polygon(ctx, [[768, 26], [784, 26], [804, 97], [788, 97]], '#58dbc223');
+
+  for (const team of [0, 1]) {
+    const side = SIDES[team];
+    const x = team === 0 ? 402 : 878;
+    const direction = attackDirection(state, team);
+    const sparkle = team === 0 ? 346 : 934;
+    const showPossession = state.phase !== 'title' && state.phase !== 'fulltime' && state.ball.owner?.team === team;
+    type(ctx, side.label, x, 61, 32, side.light, { align: 'center', weight: 900, track: '0.045em' });
+    if (showPossession) {
+      polygon(ctx, [[sparkle - direction * 5, 57], [sparkle + direction * 6, 62], [sparkle - direction * 5, 67]], side.light);
     }
-    return text;
-  };
+  }
+  type(ctx, state.score[0], 566, 62, 54, IVORY, { align: 'center', weight: 900, mono: true });
+  type(ctx, state.score[1], 714, 62, 54, IVORY, { align: 'center', weight: 900, mono: true });
+  ctx.fillStyle = '#7f9b96';
+  ctx.fillRect(629, 59, 22, 3);
+
+  panel(ctx, 993, 20, 251, 78, '#101f2d', '#405962');
+  type(ctx, matchClock(state), 1118, 51, 37, IVORY, { align: 'center', mono: true, weight: 900 });
+  const half = state.phase === 'fulltime' ? 'FULL TIME' : state.half === 1 ? '1st HALF' : '2nd HALF';
+  type(ctx, half, 1118, 80, 16, '#bcd4cc', { align: 'center', weight: 800, track: '0.11em' });
+  const progress = state.playTicks / MATCH_TICKS;
+  ctx.fillStyle = '#344c52';
+  ctx.fillRect(1005, 93, 227, 2);
+  ctx.fillStyle = '#e3c477';
+  ctx.fillRect(1005, 93, 227 * progress, 2);
+}
+
+function drawTelop(ctx, state) {
+  if (['title', 'fulltime', 'halftime', 'goal'].includes(state.phase)) return;
+  const latest = state.scorers.at(-1);
+  const press = state.press;
+  const escaping = state.ball.action?.kind === 'pass' && state.lastPass.player.team === 0 &&
+    press?.owner === state.lastPass.player && press.players.length === 2 &&
+    press.players.every(player => distance(press, player) < 109) && state.time - press.time < 0.55;
+  const alert = state.alert && state.time - state.alert.time < 4.2;
+  const message = alert ? state.alert.text : latest ? goalTelop(latest) : 'MATCH IN PLAY';
+  const tag = escaping ? 'PRESSURE ×2' : alert ? 'MATCH FEED' : latest ? 'LAST GOAL' : 'LIVE';
+  panel(ctx, 390, 118, 500, 32, '#0a2029', '#58726d', 4);
+  ctx.fillStyle = escaping ? '#ff947c' : '#c0d6b4';
+  ctx.fillRect(404, 130, 6, 7);
+  type(ctx, tag, 418, 134, 11, escaping ? '#ff947c' : '#bfd3be', { weight: 900, track: '0.085em' });
+  ctx.fillStyle = LINE;
+  ctx.fillRect(528, 124, 1, 18);
+  type(ctx, message, 541, 134, 15, IVORY, { weight: 800 });
+}
+
+function key(ctx, x, y, value) {
+  ctx.font = `700 13px ${MONO}`;
+  const width = Math.ceil(ctx.measureText(value).width) + 16;
+  panel(ctx, x, y - 12, width, 24, '#202f37', '#577177', 4);
+  type(ctx, value, x + width / 2, y, 13, IVORY, { mono: true, align: 'center' });
+  return x + width;
+}
+
+function controls(ctx, y) {
+  const entries = [
+    [505, 'WASD / ↑↓←→', 'MOVE'],
+    [728, 'Z / J', 'PASS'],
+    [874, 'X / K', 'SHOOT / HOLD'],
+    [1088, 'SHIFT', 'SPRINT'],
+  ];
+  for (const [x, label, action] of entries) {
+    const end = key(ctx, x, y, label);
+    type(ctx, action, end + 9, y + 0.5, 12, MUTED, { weight: 800, track: '0.065em' });
+  }
+}
+
+function drawTouchline(ctx, state) {
+  ctx.fillStyle = '#0e202a';
+  ctx.fillRect(0, 751, 1280, 49);
+  ctx.fillStyle = '#607a73';
+  ctx.fillRect(0, 751, 1280, 1);
+  if (state.phase === 'fulltime') {
+    panel(ctx, 505, 760, 270, 31, '#23353c', '#667e7a', 5);
+    type(ctx, 'Press Enter — rematch', 640, 776, 18, IVORY, { align: 'center', weight: 800 });
+    return;
+  }
+  const actor = state.selected;
+  panel(ctx, 38, 762, 34, 28, SIDES[0].light, null, 4);
+  type(ctx, actor.number, 55, 777, 18, SIDES[0].ink, { align: 'center', weight: 900, mono: true });
+  type(ctx, actor.name, 84, 776, 18, IVORY, { weight: 900, track: '0.04em' });
+  type(ctx, `STAMINA ${Math.round(actor.stamina * 100)}%`, 173, 776, 12, actor.stamina < TIRED_STAMINA ? '#ff917c' : MUTED, { track: '0.06em' });
+  const direction = attackDirection(state, 0);
+  type(ctx, direction > 0 ? 'ATTACK →' : '← ATTACK', 335, 776, 14, SIDES[0].light, { weight: 900, track: '0.06em' });
+  controls(ctx, 776);
+}
+
+function drawTitle(ctx) {
+  ctx.fillStyle = '#091b2880';
+  ctx.fillRect(0, 228, 1280, 478);
+  panel(ctx, 419, 337, 442, 261, '#0f232ef4', '#779b98');
+  ctx.fillStyle = '#f1ce83';
+  ctx.fillRect(419, 337, 221, 4);
+  ctx.fillStyle = '#7de5d6';
+  ctx.fillRect(640, 337, 221, 4);
+  type(ctx, 'LANTERN PARK', 640, 371, 14, '#b0cdca', { align: 'center', track: '0.19em' });
+  type(ctx, 'POCKET', 640, 417, 51, IVORY, { align: 'center', italic: true, weight: 900 });
+  type(ctx, 'DERBY 5', 640, 466, 63, '#ffcf7c', { align: 'center', italic: true, weight: 900 });
+  type(ctx, 'A three-minute night derby', 640, 511, 18, MUTED, { align: 'center' });
+  panel(ctx, 545, 542, 190, 36, '#ffcf7c', null, 4);
+  type(ctx, 'Press Enter — kickoff', 640, 561, 15, '#152732', { align: 'center', weight: 900 });
+}
+
+function drawHalfTime(ctx) {
+  panel(ctx, 460, 128, 360, 72, '#0b242e', '#79a097');
+  type(ctx, 'HALF TIME', 640, 152, 31, IVORY, { align: 'center', weight: 900, italic: true });
+  type(ctx, 'Teams switch ends', 640, 181, 16, MUTED, { align: 'center' });
+}
+
+function drawFullTime(ctx, state) {
+  const [home, away] = state.score;
+  const winner = home === away ? 'DRAW' : home > away ? 'YOU WIN' : 'CPU WINS';
+  const tint = home === away ? IVORY : SIDES[home > away ? 0 : 1].light;
+  const mostGoals = Math.max(home, away);
+  const rows = Math.max(2, mostGoals > 3 ? Math.ceil(mostGoals / 2) : mostGoals);
+  const listAt = 216;
+  const extra = Math.max(0, rows - 2) * 16;
+  panel(ctx, listAt, 123, 848, 92 + extra, '#0b2330', '#68908d');
+  ctx.fillStyle = tint;
+  ctx.fillRect(listAt, 123, 266, 3);
+  type(ctx, 'FULL TIME', 240, 155, 38, IVORY, { weight: 900, italic: true });
+  type(ctx, winner, 240, 190, 24, tint, { weight: 900, track: '0.065em' });
+  ctx.fillStyle = LINE;
+  ctx.fillRect(482, 135, 1, 66 + extra);
+  ctx.fillRect(772, 135, 1, 66 + extra);
+  for (const team of [0, 1]) {
+    const side = SIDES[team];
+    const goals = state.scorers.filter(goal => goal.team === team);
+    const x = team === 0 ? 502 : 792;
+    type(ctx, `${side.label} SCORERS`, x, 145, 14, side.light, { weight: 900, track: '0.09em' });
+    if (!goals.length) type(ctx, 'No goals', x, 174, 17, MUTED);
+    const columns = goals.length > 3 ? 2 : 1;
+    const lines = Math.ceil(goals.length / columns);
+    goals.forEach((goal, i) => {
+      const value = `${goal.minute}' No.${goal.number} ${goal.name}${goal.own ? ' (OG)' : ''}`;
+      type(ctx, value, x + Math.floor(i / lines) * 132, 166 + (i % lines) * (columns === 2 ? 16 : 20),
+        columns === 2 ? 12 : 19, IVORY);
+    });
+  }
 }
 
 export function createRenderer(canvas) {
-  const context = canvas.getContext('2d');
-  const view = { scale: 1, x: 0, y: 0 };
-  const scoreLabel = cachedLabel('Score ');
-  const levelLabel = cachedLabel('Level ');
-  const finalLabel = cachedLabel('Score ');
-  const bestLabel = cachedLabel('Best ');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const stadium = document.createElement('canvas');
+  stadium.width = STAGE.width;
+  stadium.height = STAGE.height;
+  const backdrop = stadium.getContext('2d', { alpha: false });
+  drawStadium(backdrop);
+  drawPitch(backdrop);
 
-  function resize() {
-    const ratio = window.devicePixelRatio || 1;
-    const width = Math.round(window.innerWidth * ratio);
-    const height = Math.round(window.innerHeight * ratio);
-    canvas.width = width;
-    canvas.height = height;
-    view.scale = Math.min(width / FIELD.width, height / FIELD.height);
-    view.x = (width - FIELD.width * view.scale) / 2;
-    view.y = (height - FIELD.height * view.scale) / 2;
-  }
-
-  const fonts = new Map();
-  function text(value, x, y, size, color, align) {
-    if (!fonts.has(size)) fonts.set(size, `${size}px ${FONT}`);
-    context.font = fonts.get(size);
-    context.fillStyle = color;
-    context.textAlign = align;
-    context.fillText(value, x, y);
-  }
-
-  function drawField(state) {
-    context.fillStyle = PALETTE.sky;
-    context.fillRect(0, 0, FIELD.width, FIELD.height);
-    context.fillStyle = PALETTE.ground;
-    context.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
-
-    const items = state.items;
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (!item.active) continue;
-      if (item.kind === KIND_COIN) {
-        context.fillStyle = PALETTE.coin;
-        context.beginPath();
-        context.arc(item.x + item.width / 2, item.y + item.height / 2, item.width / 2, 0, Math.PI * 2);
-        context.fill();
-      } else {
-        context.fillStyle = PALETTE.block;
-        context.fillRect(item.x, item.y, item.width, item.height);
+  return {
+    draw(state) {
+      const density = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.max(1, Math.round(canvas.clientWidth * density));
+      const height = Math.max(1, Math.round(canvas.clientHeight * density));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
       }
-    }
-
-    const player = state.player;
-    // Blink while invulnerable after a hit: hidden on every other tenth of a second.
-    if (player.invulnerable === 0 || Math.floor(player.invulnerable * 10) % 2 === 1) {
-      context.fillStyle = PALETTE.player;
-      context.fillRect(player.x, player.y, player.width, player.height);
-    }
-  }
-
-  function drawHud(state) {
-    context.textBaseline = 'top';
-    text(scoreLabel(state.score), 24, 20, 28, PALETTE.text, 'left');
-    text(levelLabel(state.level), FIELD.width / 2, 20, 28, PALETTE.text, 'center');
-    const firstLife = FIELD.width - 24 - LIVES * (LIFE_SIZE + LIFE_GAP) + LIFE_GAP;
-    text('Lives', firstLife - 12, 20, 28, PALETTE.text, 'right');
-    for (let life = 0; life < LIVES; life += 1) {
-      context.fillStyle = life < state.lives ? PALETTE.player : PALETTE.ground;
-      context.fillRect(firstLife + life * (LIFE_SIZE + LIFE_GAP), 24, LIFE_SIZE, LIFE_SIZE);
-    }
-  }
-
-  function drawPanel(title, lines, prompt) {
-    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
-    const x = (FIELD.width - PANEL.width) / 2;
-    const y = (FIELD.height - height) / 2;
-    context.fillStyle = PALETTE.panel;
-    context.fillRect(x, y, PANEL.width, height);
-    context.textBaseline = 'alphabetic';
-    text(title, FIELD.width / 2, y + 78, 48, PALETTE.text, 'center');
-    for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 22, PALETTE.muted, 'center');
-    }
-    text(prompt, FIELD.width / 2, y + height - 40, 24, PALETTE.coin, 'center');
-  }
-
-  const TITLE_LINES = ['Dodge the red blocks. Catch the gold coins.', 'Move with ← → or A D.  Pause with P.', ''];
-  const PAUSED_LINES = ['The blocks will wait for you.'];
-  const OVER_LINES = ['', ''];
-
-  /** Paint one frame: the field, then the HUD or a panel for the screen the game is on. */
-  function draw(state, screen, best) {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = PALETTE.backdrop;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
-    drawField(state);
-    if (screen === SCREEN_TITLE) {
-      TITLE_LINES[2] = bestLabel(best);
-      drawPanel('Block Dodger', TITLE_LINES, 'Press Space or click to start');
-      return;
-    }
-    drawHud(state);
-    if (screen === SCREEN_PAUSED) drawPanel('Paused', PAUSED_LINES, 'Press P to resume');
-    else if (screen === SCREEN_OVER) {
-      OVER_LINES[0] = finalLabel(state.score);
-      OVER_LINES[1] = bestLabel(best);
-      drawPanel('Game over', OVER_LINES, 'Press Space or click to play again');
-    }
-  }
-
-  resize();
-  window.addEventListener('resize', resize);
-  return { draw };
+      ctx.setTransform(width / STAGE.width, 0, 0, height / STAGE.height, 0, 0);
+      ctx.drawImage(stadium, 0, 0);
+      drawCrowdWave(ctx, state);
+      drawGoals(ctx, state);
+      drawRun(ctx, state);
+      drawBallTrails(ctx, state);
+      drawPressure(ctx, state);
+      const players = [...state.players].sort((a, b) => a.y - b.y);
+      for (const player of players) drawPlayer(ctx, player, player === state.selected, state.time);
+      drawBall(ctx, state);
+      drawPower(ctx, state);
+      drawScoreboard(ctx, state);
+      drawTouchline(ctx, state);
+      drawTelop(ctx, state);
+      if (state.phase === 'title') drawTitle(ctx);
+      if (state.phase === 'halftime') drawHalfTime(ctx);
+      if (state.phase === 'goal') drawGoalCelebration(ctx, state);
+      if (state.phase === 'fulltime') drawFullTime(ctx, state);
+    },
+  };
 }

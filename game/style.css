@@ -1,0 +1,27 @@
+:root {
+  color-scheme: dark;
+  background: #081823;
+}
+
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+#game {
+  display: block;
+  width: min(100vw, 160dvh);
+  height: min(100dvh, 62.5vw);
+}
+
+#status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

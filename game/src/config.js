@@ -1,61 +1,35 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
+export const SIDES = [
+  { label: 'YOU', light: '#ffc66a', shirt: '#efa634', shade: '#b96921', ink: '#231b14', keeper: '#ffeab0' },
+  { label: 'CPU', light: '#63e5d5', shirt: '#36cdbd', shade: '#157f80', ink: '#082c30', keeper: '#b5fff0' },
+];
 
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+export const FIELD = { width: 1000, height: 450, mouth: 118, depth: 38, bar: 49 };
+export const STAGE = { width: 1280, height: 800, farY: 228, nearY: 706, farWidth: 1016, nearWidth: 1120 };
 export const STEP = 1 / 60;
+export const TICKS_PER_GAME_SECOND = 2;
+export const HALF_TICKS = 45 * 60 * TICKS_PER_GAME_SECOND;
+export const MATCH_TICKS = HALF_TICKS * 2;
+export const EMPTY_INPUT = Object.freeze({ x: 0, y: 0, sprint: false, pass: false, shoot: false, release: false });
 
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
-};
+export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+export const mix = (start, end, amount) => start + (end - start) * amount;
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export const LIVES = 3;
+export function project(x, y, z = 0) {
+  const depth = y / FIELD.height;
+  const width = mix(STAGE.farWidth, STAGE.nearWidth, depth);
+  return {
+    x: STAGE.width / 2 + (x / FIELD.width - 0.5) * width,
+    y: mix(STAGE.farY, STAGE.nearY, depth) - z * 0.9,
+  };
+}
 
-export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
-};
-
-export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
-};
-
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
-
-export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
-};
-
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';
+export function createRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value + 0x6d2b79f5) >>> 0;
+    let bits = Math.imul(value ^ (value >>> 15), value | 1);
+    bits ^= bits + Math.imul(bits ^ (bits >>> 7), bits | 61);
+    return ((bits ^ (bits >>> 14)) >>> 0) / 4294967296;
+  };
+}

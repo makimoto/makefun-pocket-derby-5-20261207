@@ -4,10 +4,11 @@
 
 # POCKET DERBY 5
 
-A 5-a-side night derby you can finish in about three minutes. Play one amber
-shirt, build the move instead of chasing the ball: passes travel ahead of the
-runner, pressing opens space behind it, shots rise over the turf, stamina
-fades late, and the crowd waves when the ball crosses the line.
+A night derby with five outfield players and a keeper per team. Take control
+of one amber shirt and finish a match in about three minutes. Pass ahead of
+runners, play into the space left by a press, and charge a shot to lift it
+over the turf. Sprinting drains stamina. The crowd waves when the ball crosses
+the goal line.
 
 Run locally with Node 22:
 
@@ -16,5 +17,6 @@ node serve.ts
 # open http://localhost:8080
 ```
 
-Controls: Arrow keys / WASD move, Z or J pass, X or K shoot (hold to charge),
-Enter start / rematch. MIT licensed.
+Move with the arrow keys or WASD. Pass with Z or J, hold X or K to charge a
+shot and release to shoot, and sprint with Shift. Press Enter to kick off or
+play a rematch. MIT licensed.

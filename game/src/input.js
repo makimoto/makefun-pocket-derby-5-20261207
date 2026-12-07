@@ -1,53 +1,53 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
+const LEFT = ['ArrowLeft', 'KeyA'];
+const RIGHT = ['ArrowRight', 'KeyD'];
+const UP = ['ArrowUp', 'KeyW'];
+const DOWN = ['ArrowDown', 'KeyS'];
+const PASS = ['KeyZ', 'KeyJ'];
+const SHOOT = ['KeyX', 'KeyK'];
+const SPRINT = ['ShiftLeft', 'ShiftRight'];
+const KEYS = new Set([...LEFT, ...RIGHT, ...UP, ...DOWN, ...PASS, ...SHOOT, ...SPRINT, 'Enter']);
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
+export function createInput(onInteraction) {
+  const held = new Set();
+  const down = keys => keys.some(key => held.has(key));
+  let confirm = false;
+  let pass = false;
+  let shoot = false;
+  let release = false;
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
-
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
-
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
+  window.addEventListener('keydown', event => {
+    const key = event.code;
+    if (!KEYS.has(key) || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
+    if (held.has(key) || event.repeat) return;
+    if (key === 'Enter') confirm = true;
+    if (PASS.includes(key) && !down(PASS)) pass = true;
+    if (SHOOT.includes(key) && !down(SHOOT)) shoot = true;
+    held.add(key);
+    onInteraction();
   });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
+  window.addEventListener('keyup', event => {
+    if (!held.delete(event.code)) return;
+    if (SHOOT.includes(event.code) && !down(SHOOT)) release = true;
   });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
   window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
+    held.clear();
+    confirm = pass = shoot = release = false;
   });
 
   return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
+    takeConfirm() {
+      const pressed = confirm;
+      confirm = false;
+      return pressed;
     },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+    read() {
+      const x = Number(down(RIGHT)) - Number(down(LEFT));
+      const y = Number(down(DOWN)) - Number(down(UP));
+      const length = Math.hypot(x, y) || 1;
+      const result = { x: x / length, y: y / length, sprint: down(SPRINT), pass, shoot: shoot || down(SHOOT), release };
+      pass = shoot = release = false;
+      return result;
     },
   };
 }
