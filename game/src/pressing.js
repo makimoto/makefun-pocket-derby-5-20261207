@@ -12,42 +12,42 @@ export function updatePress(state) {
     state.press = null;
     return;
   }
-  const chasers = [];
+  const pursuers = [];
   for (const player of state.players) {
     if (player.team === carrier.team || player.role === 'keeper') continue;
-    chasers.push({ player, gap: distance(player, carrier) });
+    pursuers.push({ player, gap: distance(player, carrier) });
   }
-  chasers.sort((a, b) => a.gap - b.gap);
-  const squad = [chasers[0].player];
-  if (chasers[1] && chasers[1].gap < 230) squad.push(chasers[1].player);
-  state.press = { owner: carrier, players: squad, x: carrier.x, y: carrier.y, time: state.time };
+  pursuers.sort((a, b) => a.gap - b.gap);
+  const pressSquad = [pursuers[0].player];
+  if (pursuers[1] && pursuers[1].gap < 230) pressSquad.push(pursuers[1].player);
+  state.press = { owner: carrier, players: pressSquad, x: carrier.x, y: carrier.y, time: state.time };
 }
 
 // Where a presser runs: the lead presser steps onto the carrier's toe, the
 // second one cuts the passing lane on the other side.
 export function pressTarget(state, player) {
-  const press = state.press;
-  if (!press || state.ball.owner !== press.owner) return null;
-  const rank = press.players.indexOf(player);
-  if (rank < 0) return null;
-  const carrier = press.owner;
-  const goalward = attackDirection(state, carrier.team);
-  const sideSign = Math.sign(player.y - carrier.y) || (rank ? 1 : -1);
+  const activePress = state.press;
+  if (!activePress || state.ball.owner !== activePress.owner) return null;
+  const pressRank = activePress.players.indexOf(player);
+  if (pressRank < 0) return null;
+  const carrier = activePress.owner;
+  const goalwardDir = attackDirection(state, carrier.team);
+  const laneSign = Math.sign(player.y - carrier.y) || (pressRank ? 1 : -1);
   return {
-    x: carrier.x + carrier.vx * 0.15 + goalward * (rank ? 15 : 1),
-    y: carrier.y + carrier.vy * 0.13 + sideSign * (rank ? 18 : 2),
-    pace: rank ? 0.94 : 1,
-    sprint: distance(player, carrier) > (rank ? 71 : 34) && player.stamina > 0.27,
+    x: carrier.x + carrier.vx * 0.15 + goalwardDir * (pressRank ? 15 : 1),
+    y: carrier.y + carrier.vy * 0.13 + laneSign * (pressRank ? 18 : 2),
+    pace: pressRank ? 0.94 : 1,
+    sprint: distance(player, carrier) > (pressRank ? 71 : 34) && player.stamina > 0.27,
   };
 }
 
 export function pressureOn(state, carrier, radius = 100) {
-  let count = 0;
+  let presserCount = 0;
   for (const player of state.players) {
     if (player.team === carrier.team || player.role === 'keeper') continue;
-    if (distance(player, carrier) < radius) count++;
+    if (distance(player, carrier) < radius) presserCount++;
   }
-  return count;
+  return presserCount;
 }
 
 // The carrier's escape plan when pressed: burst diagonally into the open
