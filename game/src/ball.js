@@ -40,7 +40,7 @@ export function claimBall(state, player, trap = false) {
 export function strikeBall(state, target, options) {
   const ball = state.ball;
   const origin = { x: ball.x, y: ball.y };
-  const action = {
+  const strike = {
     ...options,
     origin, target,
     started: state.time, elapsed: 0, ended: null,
@@ -48,16 +48,16 @@ export function strikeBall(state, target, options) {
     points: [{ ...origin, z: 0, time: state.time }],
   };
   const gap = distance(origin, target);
-  const friction = action.friction ?? 0;
-  const launchSpeed = gap / action.duration + friction * action.duration / 2;
+  const friction = strike.friction ?? 0;
+  const launchSpeed = gap / strike.duration + friction * strike.duration / 2;
   const dirX = (target.x - origin.x) / Math.max(1, gap);
   const dirY = (target.y - origin.y) / Math.max(1, gap);
   ball.vx = dirX * launchSpeed;
   ball.vy = dirY * launchSpeed;
   ball.lastTouch = ball.owner;
   ball.owner = null;
-  ball.action = action;
-  return action;
+  ball.action = strike;
+  return strike;
 }
 
 export function advanceBall(state, dt) {
@@ -68,24 +68,24 @@ export function advanceBall(state, dt) {
   }
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
-  const action = ball.action;
-  if (!action) return;
-  action.elapsed += dt;
-  const progress = clamp(action.elapsed / action.duration, 0, 1);
-  ball.z = action.peak ? 4 * action.peak * progress * (1 - progress) : 0;
-  if (action.friction) {
+  const strike = ball.action;
+  if (!strike) return;
+  strike.elapsed += dt;
+  const progress = clamp(strike.elapsed / strike.duration, 0, 1);
+  ball.z = strike.peak ? 4 * strike.peak * progress * (1 - progress) : 0;
+  if (strike.friction) {
     const speed = Math.hypot(ball.vx, ball.vy);
     if (speed > 0) {
-      const keep = Math.max(0, 1 - action.friction * dt / speed);
-      ball.vx *= keep;
-      ball.vy *= keep;
+      const keepFactor = Math.max(0, 1 - strike.friction * dt / speed);
+      ball.vx *= keepFactor;
+      ball.vy *= keepFactor;
     }
   }
   // Sample the flight path for the trail, about every other frame.
-  const lastPoint = action.points[action.points.length - 1];
+  const lastPoint = strike.points[strike.points.length - 1];
   if (state.time - lastPoint.time >= 0.031) {
-    action.points.push({ x: ball.x, y: ball.y, z: ball.z, time: state.time });
-    if (action.points.length > 100) action.points.shift();
+    strike.points.push({ x: ball.x, y: ball.y, z: ball.z, time: state.time });
+    if (strike.points.length > 100) strike.points.shift();
   }
 }
 
@@ -94,14 +94,14 @@ export function advanceBall(state, dt) {
 // reach, and everyone else must be close and the ball low.
 export function findCollector(state) {
   const ball = state.ball;
-  const action = ball.action;
-  const isShot = action && action.kind === 'shot';
+  const strike = ball.action;
+  const isShot = strike && strike.kind === 'shot';
   let collector = null;
   let nearest = Infinity;
   for (const player of state.players) {
-    if (action && action.player === player && action.elapsed < 0.35) continue;
+    if (strike && strike.player === player && strike.elapsed < 0.35) continue;
     const isKeeper = player.role === 'keeper';
-    const isReceiver = action && action.receiver === player;
+    const isReceiver = strike && strike.receiver === player;
     const maxHeight = isKeeper ? 42 : isShot ? 12 : 19;
     if (ball.z > maxHeight) continue;
     let reach = 17;
@@ -139,15 +139,15 @@ export function settleInNet(state, dt) {
 
 // One action's trail: a coloured ribbon that thickens toward the ball,
 // plus — for shots — a pale dashed "laser" line and a bright core.
-function drawTrace(ctx, state, action) {
-  if (!action || action.points.length === 0) return;
-  const celebrating = action.kind === 'shot' && state.phase === 'goal';
-  const lifetime = celebrating ? 1.82 : action.ended ? 0.95 : 2.35;
-  const fade = clamp(1 - (state.time - (action.ended ?? action.started)) / lifetime, 0, 1);
+function drawTrace(ctx, state, strike) {
+  if (!strike || strike.points.length === 0) return;
+  const celebrating = strike.kind === 'shot' && state.phase === 'goal';
+  const lifetime = celebrating ? 1.82 : strike.ended ? 0.95 : 2.35;
+  const fade = clamp(1 - (state.time - (strike.ended ?? strike.started)) / lifetime, 0, 1);
   if (fade <= 0) return;
-  const points = action.points;
-  const isShot = action.kind === 'shot';
-  const teamLight = SIDES[action.player.team].light;
+  const points = strike.points;
+  const isShot = strike.kind === 'shot';
+  const teamLight = SIDES[strike.player.team].light;
   ctx.save();
   ctx.lineCap = 'round';
   if (isShot) {
