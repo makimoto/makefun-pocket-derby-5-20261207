@@ -41,12 +41,12 @@ function paintSpot(ctx, x, y, size) {
 
 function paintTurf(ctx) {
   const { width, height } = FIELD;
-  const shade = ctx.createLinearGradient(0, STAGE.farY, 0, STAGE.nearY);
-  shade.addColorStop(0, '#245146');
-  shade.addColorStop(0.44, '#2e7457');
-  shade.addColorStop(1, '#215744');
+  const turfShade = ctx.createLinearGradient(0, STAGE.farY, 0, STAGE.nearY);
+  turfShade.addColorStop(0, '#245146');
+  turfShade.addColorStop(0.44, '#2e7457');
+  turfShade.addColorStop(1, '#215744');
   traceBox(ctx, -16, -8, width + 32, height + 18);
-  ctx.fillStyle = shade;
+  ctx.fillStyle = turfShade;
   ctx.fill();
   ctx.save();
   ctx.clip();
@@ -91,12 +91,12 @@ function paintTurf(ctx) {
   }
 
   // Grass grain: thousands of seeded flecks, identical every frame.
-  const grain = createRandom(5021);
+  const grainRandom = createRandom(5021);
   for (let i = 0; i < 6600; i++) {
-    const fx = 57 + grain() * 1166;
-    const fy = 217 + grain() * 503;
+    const fleckX = 57 + grainRandom() * 1166;
+    const fleckY = 217 + grainRandom() * 503;
     ctx.fillStyle = i % 2 === 0 ? '#dcf5b213' : '#041f2018';
-    ctx.fillRect(fx, fy, 0.5 + grain() * 2.6, 0.6 + grain() * 1.0);
+    ctx.fillRect(fleckX, fleckY, 0.5 + grainRandom() * 2.6, 0.6 + grainRandom() * 1.0);
   }
   ctx.restore();
 }
@@ -178,7 +178,7 @@ export function drawPitch(ctx) {
 // ripples: each net vertex is displaced by a decaying sine wave.
 function paintGoal(ctx, state, side) {
   const { width, height, mouth, depth, bar } = FIELD;
-  const goalX = side === 1 ? width : 0;
+  const goalLineX = side === 1 ? width : 0;
   const mouthTop = (height - mouth) / 2;
   const mouthBottom = (height + mouth) / 2;
   const sinceGoal = state.goal && state.goal.side === side ? state.time - state.goal.time : 10;
@@ -189,7 +189,7 @@ function paintGoal(ctx, state, side) {
       * Math.sin(across * 14 - sinceGoal * 30)
       * Math.sin(up * Math.PI * 0.83) * 8;
     return [
-      goalX + side * (depth * along + wave),
+      goalLineX + side * (depth * along + wave),
       mouthTop + (mouthBottom - mouthTop) * across,
       up * bar - along * up * 13,
     ];

@@ -9,24 +9,24 @@ const FAN_BASE_COLOURS = ['#2e5260', '#4a6c6e', '#58747d', '#5e6968', '#829082',
 const CONFETTI_COLOURS = ['#ffd788', '#fbf0cd', '#ffaf5b', '#66e7db', '#ff8166'];
 
 function buildFans() {
-  const rng = createRandom(143);
+  const fanRandom = createRandom(143);
   const fans = [];
   for (let row = 0; row < 6; row++) {
     const nearStand = row > 3;
     const count = nearStand ? 126 : 105;
     for (let i = 0; i < count; i++) {
-      const x = (nearStand ? 9 : 53) + (i + rng() * 0.65) * (nearStand ? 10.05 : 11.19);
-      const y = (nearStand ? 729 + (row - 4) * 12 : 142 + row * 15) + rng() * 4.8;
-      const teamTinted = rng() > 0.8;
+      const x = (nearStand ? 9 : 53) + (i + fanRandom() * 0.65) * (nearStand ? 10.05 : 11.19);
+      const y = (nearStand ? 729 + (row - 4) * 12 : 142 + row * 15) + fanRandom() * 4.8;
+      const teamTinted = fanRandom() > 0.8;
       fans.push({
         x, y,
         color: teamTinted
           ? (x < 640 ? '#bd8c47' : '#579e94')
-          : FAN_BASE_COLOURS[Math.floor(rng() * FAN_BASE_COLOURS.length)],
+          : FAN_BASE_COLOURS[Math.floor(fanRandom() * FAN_BASE_COLOURS.length)],
         near: nearStand,
-        size: 1.45 + rng() * 1.5,
-        delay: rng() * 0.43,
-        head: rng() < 0.4 ? '#aea890' : '#73908a',
+        size: 1.45 + fanRandom() * 1.5,
+        delay: fanRandom() * 0.43,
+        head: fanRandom() < 0.4 ? '#aea890' : '#73908a',
       });
     }
   }
@@ -34,14 +34,14 @@ function buildFans() {
 }
 
 function buildConfetti() {
-  const rng = createRandom(910);
+  const confettiRandom = createRandom(910);
   const pieces = [];
   for (let i = 0; i < 158; i++) {
     pieces.push({
-      x: rng(), y: rng(),
-      drift: rng() - 0.5,
-      turn: rng() * Math.PI,
-      size: 2 + rng() * 4.2,
+      x: confettiRandom(), y: confettiRandom(),
+      drift: confettiRandom() - 0.5,
+      turn: confettiRandom() * Math.PI,
+      size: 2 + confettiRandom() * 4.2,
       color: CONFETTI_COLOURS[i % CONFETTI_COLOURS.length],
     });
   }

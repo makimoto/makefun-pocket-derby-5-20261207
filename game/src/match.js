@@ -142,8 +142,8 @@ function announcePass(state, pass) {
   state.events.push({ type: 'kick', power: 0.31 });
   const deservesTelop = pass.player.team === 0 || pass.through || pass.cross;
   if (!deservesTelop) return;
-  const label = pass.through ? 'THROUGH BALL' : pass.cross ? 'LOW CROSS' : 'PASS INTO SPACE';
-  state.alert = { time: state.time, text: `${label} — No.${pass.receiver.number} ${pass.receiver.name}` };
+  const headline = pass.through ? 'THROUGH BALL' : pass.cross ? 'LOW CROSS' : 'PASS INTO SPACE';
+  state.alert = { time: state.time, text: `${headline} — No.${pass.receiver.number} ${pass.receiver.name}` };
 }
 
 function fireShot(state, aimY) {
@@ -211,27 +211,27 @@ function autoPossession(state, owner) {
 
 function scoreGoal(state, side) {
   const scoringTeam = attackDirection(state, 0) === side ? 0 : 1;
-  const scorer = state.ball.lastTouch;
-  const goal = {
+  const lastTouch = state.ball.lastTouch;
+  const goalRecord = {
     team: scoringTeam,
-    number: scorer.number,
-    name: scorer.name,
+    number: lastTouch.number,
+    name: lastTouch.name,
     minute: Math.max(1, Math.floor(clockSeconds(state) / 60)),
     time: state.time,
     side,
     x: state.ball.x,
     y: state.ball.y,
-    own: scorer.team !== scoringTeam,
+    own: lastTouch.team !== scoringTeam,
   };
   state.score[scoringTeam] += 1;
-  state.scorers.push(goal);
-  state.goal = goal;
+  state.scorers.push(goalRecord);
+  state.goal = goalRecord;
   state.phase = 'goal';
   state.nextKickoff = 1 - scoringTeam;
   state.breakUntil = state.time + 2.14;
-  state.alert = { time: state.time, text: goalTelop(goal) };
+  state.alert = { time: state.time, text: goalTelop(goalRecord) };
   if (state.ball.action) state.ball.action.ended = state.time;
-  state.events.push({ type: 'goal', text: goalTelop(goal) });
+  state.events.push({ type: 'goal', text: goalTelop(goalRecord) });
 }
 
 function inGoalMouth(ball) {
@@ -243,32 +243,32 @@ function inGoalMouth(ball) {
 // the ball left play and a restart was arranged.
 function resolveBoundary(state) {
   const ball = state.ball;
-  const side = ball.x > FIELD.width ? 1 : ball.x < 0 ? -1 : 0;
+  const endSide = ball.x > FIELD.width ? 1 : ball.x < 0 ? -1 : 0;
   const overSide = ball.y < 0 || ball.y > FIELD.height;
-  if (!side && !overSide) return false;
-  if (side && inGoalMouth(ball)) {
-    scoreGoal(state, side);
+  if (!endSide && !overSide) return false;
+  if (endSide && inGoalMouth(ball)) {
+    scoreGoal(state, endSide);
     return true;
   }
   if (ball.action) ball.action.ended = state.time;
-  if (side) {
-    const defendingTeam = attackDirection(state, 0) === -side ? 0 : 1;
+  if (endSide) {
+    const defendingTeam = attackDirection(state, 0) === -endSide ? 0 : 1;
     if (ball.lastTouch.team === defendingTeam) {
       // Defenders put it behind: corner to the attackers.
-      const cornerSpot = { x: side > 0 ? FIELD.width - 12 : 12, y: ball.y < FIELD.height / 2 ? 12 : FIELD.height - 12 };
+      const cornerSpot = { x: endSide > 0 ? FIELD.width - 12 : 12, y: ball.y < FIELD.height / 2 ? 12 : FIELD.height - 12 };
       const taker = closestPlayer(state.players, cornerSpot, 1 - defendingTeam);
       Object.assign(taker, cornerSpot);
       restart(state, taker, 0.73, `CORNER — ${SIDES[taker.team].label}`);
     } else {
       const keeper = state.players.find(p => p.team === defendingTeam && p.role === 'keeper');
-      keeper.x = side > 0 ? FIELD.width - 48 : 48;
+      keeper.x = endSide > 0 ? FIELD.width - 48 : 48;
       keeper.y = FIELD.height / 2;
       restart(state, keeper, 0.76, `GOAL KICK — ${SIDES[defendingTeam].label}`);
     }
   } else {
-    const spot = { x: clamp(ball.x, 21, FIELD.width - 21), y: ball.y < 0 ? 11 : FIELD.height - 11 };
-    const taker = closestPlayer(state.players, spot, 1 - ball.lastTouch.team);
-    Object.assign(taker, spot);
+    const throwSpot = { x: clamp(ball.x, 21, FIELD.width - 21), y: ball.y < 0 ? 11 : FIELD.height - 11 };
+    const taker = closestPlayer(state.players, throwSpot, 1 - ball.lastTouch.team);
+    Object.assign(taker, throwSpot);
     restart(state, taker, 0.68, `THROW IN — ${SIDES[taker.team].label}`);
   }
   return true;

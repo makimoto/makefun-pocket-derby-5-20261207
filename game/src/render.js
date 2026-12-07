@@ -65,10 +65,10 @@ function drawBrand(ctx) {
 }
 
 function drawScoreboard(ctx, state) {
-  const wash = ctx.createLinearGradient(0, 0, 0, 119);
-  wash.addColorStop(0, '#101c2a');
-  wash.addColorStop(1, '#0d212b');
-  ctx.fillStyle = wash;
+  const boardWash = ctx.createLinearGradient(0, 0, 0, 119);
+  boardWash.addColorStop(0, '#101c2a');
+  boardWash.addColorStop(1, '#0d212b');
+  ctx.fillStyle = boardWash;
   ctx.fillRect(0, 0, STAGE.width, 116);
   ctx.fillStyle = '#65827b';
   ctx.fillRect(0, 114, STAGE.width, 2);

@@ -58,25 +58,25 @@ export function createPlayers() {
 export function setFormation(state, kickoffTeam) {
   let taker = null;
   for (const player of state.players) {
-    const dir = attackDirection(state, player.team);
-    const ownGoalX = dir === 1 ? 0 : FIELD.width;
+    const attackDir = attackDirection(state, player.team);
+    const ownGoalX = attackDir === 1 ? 0 : FIELD.width;
     const depth = player.role === 'forward' ? 0.44 : player.depth;
-    player.x = ownGoalX + dir * FIELD.width * depth;
+    player.x = ownGoalX + attackDir * FIELD.width * depth;
     player.y = FIELD.height * player.lane;
-    if (player.role === 'pivot') player.x -= dir * 42;
-    if (player.role === 'back') player.y += dir * 35;
-    if (WIDE_ROLES.has(player.role)) player.x -= dir * (player.team === kickoffTeam ? 12 : 29);
+    if (player.role === 'pivot') player.x -= attackDir * 42;
+    if (player.role === 'back') player.y += attackDir * 35;
+    if (WIDE_ROLES.has(player.role)) player.x -= attackDir * (player.team === kickoffTeam ? 12 : 29);
     if (player.role === 'forward') {
       if (player.team === kickoffTeam) {
-        player.x = FIELD.width / 2 - dir * 10;
+        player.x = FIELD.width / 2 - attackDir * 10;
         player.y = FIELD.height / 2;
         taker = player;
       } else {
-        player.x -= dir * 35;
+        player.x -= attackDir * 35;
         player.y = FIELD.height * 0.59;
       }
     }
-    player.face = dir;
+    player.face = attackDir;
     player.vx = 0;
     player.vy = 0;
     player.trap = 0;
@@ -106,7 +106,7 @@ export function closestPlayer(players, point, team, includeKeeper = false) {
 // wide players pushing highest when their team is attacking.
 export function shapeTarget(state, player, attacking) {
   if (player.role === 'keeper') return keeperTarget(state, player);
-  const dir = attackDirection(state, player.team);
+  const attackDir = attackDirection(state, player.team);
   const isForward = player.role === 'forward';
   const isWide = WIDE_ROLES.has(player.role);
   const ballProgress = fromOwnGoal(state, player.team, state.ball.x);
@@ -115,7 +115,7 @@ export function shapeTarget(state, player, attacking) {
   const laneY = player.lane * FIELD.height
     + (state.ball.y - FIELD.height / 2) * (isWide ? 0.13 : 0.25);
   return {
-    x: clamp(dir === 1 ? lineFromOwnGoal : FIELD.width - lineFromOwnGoal, 24, FIELD.width - 24),
+    x: clamp(attackDir === 1 ? lineFromOwnGoal : FIELD.width - lineFromOwnGoal, 24, FIELD.width - 24),
     y: clamp(laneY, 29, FIELD.height - 29),
     pace: attacking && (isForward || isWide) ? 0.98 : 0.82,
     sprint: false,
@@ -125,14 +125,14 @@ export function shapeTarget(state, player, attacking) {
 // The keeper hugs the goal line, shades toward the ball, reads a shot's
 // flight when one is coming, and comes out for a loose ball close to goal.
 function keeperTarget(state, player) {
-  const dir = attackDirection(state, player.team);
+  const attackDir = attackDirection(state, player.team);
   const middle = FIELD.height / 2;
-  const goalX = dir === 1 ? 0 : FIELD.width;
+  const goalX = attackDir === 1 ? 0 : FIELD.width;
   const ballDepth = fromOwnGoal(state, player.team, state.ball.x);
   const incoming = state.ball.action?.kind === 'shot' && state.ball.action.player.team !== player.team;
   const looseClose = !state.ball.owner && !incoming
     && ballDepth < 111 && Math.abs(state.ball.y - middle) < 109;
-  const standX = goalX + dir * (incoming ? 14 : clamp(10 + (270 - ballDepth) * 0.10, 12, 36));
+  const standX = goalX + attackDir * (incoming ? 14 : clamp(10 + (270 - ballDepth) * 0.10, 12, 36));
   let flightTime = 0;
   if (incoming && state.ball.action.elapsed > 0.15 && state.ball.vx) {
     flightTime = clamp((standX - state.ball.x) / state.ball.vx, 0, 1.15);
@@ -156,14 +156,14 @@ function keeperTarget(state, player) {
 export function movePlayer(player, target, dt) {
   const dx = target.x - player.x;
   const dy = target.y - player.y;
-  const gap = Math.hypot(dx, dy);
-  const urgency = Math.min(target.pace ?? 1, gap / 28);
-  const sprinting = Boolean(target.sprint) && gap > 12;
+  const separation = Math.hypot(dx, dy);
+  const urgency = Math.min(target.pace ?? 1, separation / 28);
+  const sprinting = Boolean(target.sprint) && separation > 12;
   const trapDrag = player.trap > 0 ? 0.34 : 1;
   const topSpeed = player.speed * speedFactor(player, sprinting) * urgency * trapDrag;
   const blend = 1 - Math.exp(-dt * (player.trap > 0 ? 28 : 13));
-  player.vx = mix(player.vx, gap > 0 ? (dx / gap) * topSpeed : 0, blend);
-  player.vy = mix(player.vy, gap > 0 ? (dy / gap) * topSpeed : 0, blend);
+  player.vx = mix(player.vx, separation > 0 ? (dx / separation) * topSpeed : 0, blend);
+  player.vy = mix(player.vy, separation > 0 ? (dy / separation) * topSpeed : 0, blend);
   player.x = clamp(player.x + player.vx * dt, 9, FIELD.width - 9);
   player.y = clamp(player.y + player.vy * dt, 8, FIELD.height - 8);
   if (Math.abs(player.vx) > 14) player.face = Math.sign(player.vx);
@@ -184,12 +184,12 @@ export function separatePlayers(players) {
       const b = players[j];
       const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const gap = Math.hypot(dx, dy);
+      const separation = Math.hypot(dx, dy);
       const wanted = a.team === b.team ? 31 : 29;
-      if (gap >= wanted) continue;
-      const push = (wanted - gap) * 0.35;
-      const ux = gap > 0 ? dx / gap : 1;
-      const uy = gap > 0 ? dy / gap : 0;
+      if (separation >= wanted) continue;
+      const push = (wanted - separation) * 0.35;
+      const ux = separation > 0 ? dx / separation : 1;
+      const uy = separation > 0 ? dy / separation : 0;
       a.x = clamp(a.x - ux * push, 9, FIELD.width - 9);
       a.y = clamp(a.y - uy * push, 8, FIELD.height - 8);
       b.x = clamp(b.x + ux * push, 9, FIELD.width - 9);
