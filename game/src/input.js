@@ -1,53 +1,74 @@
-const LEFT = ['ArrowLeft', 'KeyA'];
-const RIGHT = ['ArrowRight', 'KeyD'];
-const UP = ['ArrowUp', 'KeyW'];
-const DOWN = ['ArrowDown', 'KeyS'];
-const PASS = ['KeyZ', 'KeyJ'];
-const SHOOT = ['KeyX', 'KeyK'];
-const SPRINT = ['ShiftLeft', 'ShiftRight'];
-const KEYS = new Set([...LEFT, ...RIGHT, ...UP, ...DOWN, ...PASS, ...SHOOT, ...SPRINT, 'Enter']);
+// Keyboard input. Held keys are tracked as a set; pass / shoot / release
+// are edge-triggered (one press = one event, consumed by read()), movement
+// and sprint are level-triggered. onInteraction fires on every fresh key
+// press — it exists so the audio context can unlock inside a user gesture.
+const KEY_GROUPS = {
+  left: ['ArrowLeft', 'KeyA'],
+  right: ['ArrowRight', 'KeyD'],
+  up: ['ArrowUp', 'KeyW'],
+  down: ['ArrowDown', 'KeyS'],
+  pass: ['KeyZ', 'KeyJ'],
+  shoot: ['KeyX', 'KeyK'],
+  sprint: ['ShiftLeft', 'ShiftRight'],
+};
+const GAME_KEYS = new Set([...Object.values(KEY_GROUPS).flat(), 'Enter']);
 
 export function createInput(onInteraction) {
   const held = new Set();
-  const down = keys => keys.some(key => held.has(key));
-  let confirm = false;
-  let pass = false;
-  let shoot = false;
-  let release = false;
+  let confirmPressed = false;
+  let passPressed = false;
+  let shootPressed = false;
+  let shootReleased = false;
+
+  const anyHeld = group => KEY_GROUPS[group].some(code => held.has(code));
 
   window.addEventListener('keydown', event => {
-    const key = event.code;
-    if (!KEYS.has(key) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!GAME_KEYS.has(event.code)) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (held.has(key) || event.repeat) return;
-    if (key === 'Enter') confirm = true;
-    if (PASS.includes(key) && !down(PASS)) pass = true;
-    if (SHOOT.includes(key) && !down(SHOOT)) shoot = true;
-    held.add(key);
+    if (held.has(event.code) || event.repeat) return;
+    if (event.code === 'Enter') confirmPressed = true;
+    if (KEY_GROUPS.pass.includes(event.code) && !anyHeld('pass')) passPressed = true;
+    if (KEY_GROUPS.shoot.includes(event.code) && !anyHeld('shoot')) shootPressed = true;
+    held.add(event.code);
     onInteraction();
   });
+
   window.addEventListener('keyup', event => {
     if (!held.delete(event.code)) return;
-    if (SHOOT.includes(event.code) && !down(SHOOT)) release = true;
+    if (KEY_GROUPS.shoot.includes(event.code) && !anyHeld('shoot')) shootReleased = true;
   });
+
   window.addEventListener('blur', () => {
     held.clear();
-    confirm = pass = shoot = release = false;
+    confirmPressed = false;
+    passPressed = false;
+    shootPressed = false;
+    shootReleased = false;
   });
 
   return {
     takeConfirm() {
-      const pressed = confirm;
-      confirm = false;
-      return pressed;
+      const was = confirmPressed;
+      confirmPressed = false;
+      return was;
     },
     read() {
-      const x = Number(down(RIGHT)) - Number(down(LEFT));
-      const y = Number(down(DOWN)) - Number(down(UP));
-      const length = Math.hypot(x, y) || 1;
-      const result = { x: x / length, y: y / length, sprint: down(SPRINT), pass, shoot: shoot || down(SHOOT), release };
-      pass = shoot = release = false;
-      return result;
+      const rawX = Number(anyHeld('right')) - Number(anyHeld('left'));
+      const rawY = Number(anyHeld('down')) - Number(anyHeld('up'));
+      const length = Math.hypot(rawX, rawY) || 1;
+      const frame = {
+        x: rawX / length,
+        y: rawY / length,
+        sprint: anyHeld('sprint'),
+        pass: passPressed,
+        shoot: shootPressed || anyHeld('shoot'),
+        release: shootReleased,
+      };
+      passPressed = false;
+      shootPressed = false;
+      shootReleased = false;
+      return frame;
     },
   };
 }

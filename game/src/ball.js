@@ -1,13 +1,22 @@
+// The ball: carried at the owner's feet, struck into a timed "action"
+// (pass / shot) with a recorded flight path, collected by whoever reaches
+// it first, and settled gently into the net after a goal. The flight path
+// doubles as the trail drawn behind passes and shots.
 import { clamp, distance, FIELD, project, SIDES } from './config.js';
 
 export function createBall() {
-  return { x: FIELD.width / 2, y: FIELD.height / 2, z: 0, vx: 0, vy: 0, owner: null, heldSince: 0, lastTouch: null, action: null };
+  return {
+    x: FIELD.width / 2, y: FIELD.height / 2, z: 0,
+    vx: 0, vy: 0,
+    owner: null, heldSince: 0, lastTouch: null, action: null,
+  };
 }
 
+// A carried ball sits just ahead of the owner's facing, bobbing with gait.
 export function carryBall(ball) {
-  const player = ball.owner;
-  ball.x = player.x + player.face * 11;
-  ball.y = player.y + 2.5 + Math.sin(player.gait * 2) * 2;
+  const owner = ball.owner;
+  ball.x = owner.x + owner.face * 11;
+  ball.y = owner.y + 2.5 + Math.sin(owner.gait * 2) * 2;
 }
 
 export function claimBall(state, player, trap = false) {
@@ -15,7 +24,9 @@ export function claimBall(state, player, trap = false) {
   ball.owner = player;
   ball.heldSince = state.time;
   ball.lastTouch = player;
-  ball.z = ball.vx = ball.vy = 0;
+  ball.z = 0;
+  ball.vx = 0;
+  ball.vy = 0;
   ball.action = null;
   player.trap = trap ? 0.17 : 0;
   player.shield = trap ? 0.34 : 0.60;
@@ -23,17 +34,26 @@ export function claimBall(state, player, trap = false) {
   carryBall(ball);
 }
 
+// Kick the ball toward a target over a fixed duration. Initial speed is
+// solved so that, with the given friction, the ball arrives on time; the
+// arc height peaks mid-flight when "peak" is set.
 export function strikeBall(state, target, options) {
   const ball = state.ball;
   const origin = { x: ball.x, y: ball.y };
   const action = {
-    ...options, origin, target, started: state.time, elapsed: 0, ended: null,
-    player: ball.owner, points: [{ ...origin, z: 0, time: state.time }],
+    ...options,
+    origin, target,
+    started: state.time, elapsed: 0, ended: null,
+    player: ball.owner,
+    points: [{ ...origin, z: 0, time: state.time }],
   };
   const gap = distance(origin, target);
-  const speed = gap / action.duration + (action.friction ?? 0) * action.duration / 2;
-  ball.vx = (target.x - origin.x) / Math.max(1, gap) * speed;
-  ball.vy = (target.y - origin.y) / Math.max(1, gap) * speed;
+  const friction = action.friction ?? 0;
+  const launchSpeed = gap / action.duration + friction * action.duration / 2;
+  const unitX = (target.x - origin.x) / Math.max(1, gap);
+  const unitY = (target.y - origin.y) / Math.max(1, gap);
+  ball.vx = unitX * launchSpeed;
+  ball.vy = unitY * launchSpeed;
   ball.lastTouch = ball.owner;
   ball.owner = null;
   ball.action = action;
@@ -46,96 +66,111 @@ export function advanceBall(state, dt) {
     carryBall(ball);
     return;
   }
-  const action = ball.action;
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
+  const action = ball.action;
   if (!action) return;
   action.elapsed += dt;
   const portion = clamp(action.elapsed / action.duration, 0, 1);
   ball.z = action.peak ? 4 * action.peak * portion * (1 - portion) : 0;
-  const speed = Math.hypot(ball.vx, ball.vy);
-  if (action.friction && speed) {
-    const keep = Math.max(0, 1 - action.friction * dt / speed);
-    ball.vx *= keep;
-    ball.vy *= keep;
+  if (action.friction) {
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (speed > 0) {
+      const keep = Math.max(0, 1 - action.friction * dt / speed);
+      ball.vx *= keep;
+      ball.vy *= keep;
+    }
   }
-  if (state.time - action.points.at(-1).time >= 0.031) {
+  // Sample the flight path for the trail, about every other frame.
+  const lastPoint = action.points[action.points.length - 1];
+  if (state.time - lastPoint.time >= 0.031) {
     action.points.push({ x: ball.x, y: ball.y, z: ball.z, time: state.time });
     if (action.points.length > 100) action.points.shift();
   }
 }
 
+// Who can take this ball right now? Keepers reach highest and widest
+// (widest of all against shots), the intended receiver gets a generous
+// reach, and everyone else must be close and the ball low.
 export function findCollector(state) {
-  const { ball } = state;
+  const ball = state.ball;
+  const action = ball.action;
+  const isShot = action && action.kind === 'shot';
   let winner = null;
   let bestGap = Infinity;
-  const action = ball.action;
   for (const player of state.players) {
-    if (action?.player === player && action.elapsed < 0.35) continue;
-    const keeper = player.role === 'keeper';
-    const shot = action?.kind === 'shot';
-    const receiver = action?.receiver === player;
-    const maxHeight = keeper ? 42 : shot ? 12 : 19;
+    if (action && action.player === player && action.elapsed < 0.35) continue;
+    const isKeeper = player.role === 'keeper';
+    const isReceiver = action && action.receiver === player;
+    const maxHeight = isKeeper ? 42 : isShot ? 12 : 19;
     if (ball.z > maxHeight) continue;
-    const reach = keeper ? (shot ? 29 : 26) : receiver ? 24 : shot ? 13.5 : 17;
+    let reach = 17;
+    if (isKeeper) reach = isShot ? 29 : 26;
+    else if (isReceiver) reach = 24;
+    else if (isShot) reach = 13.5;
     const gap = distance(player, ball);
-    if (gap > reach || gap >= bestGap) continue;
-    winner = player;
-    bestGap = gap;
+    if (gap <= reach && gap < bestGap) {
+      winner = player;
+      bestGap = gap;
+    }
   }
   return winner;
 }
 
+// After a goal the ball rattles around inside the net and dies.
 export function settleInNet(state, dt) {
-  const { ball, goal } = state;
-  const inside = goal.side === 1 ? FIELD.width : 0;
-  const back = inside + goal.side * (FIELD.depth - 7);
+  const ball = state.ball;
+  const goal = state.goal;
+  const lineX = goal.side === 1 ? FIELD.width : 0;
+  const backX = lineX + goal.side * (FIELD.depth - 7);
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
-  if ((ball.x - back) * goal.side > 0) {
-    ball.x = back;
+  if ((ball.x - backX) * goal.side > 0) {
+    ball.x = backX;
     ball.vx *= -0.25;
   }
-  ball.x = clamp(ball.x, Math.min(inside + goal.side * 8, back), Math.max(inside + goal.side * 8, back));
+  const innerX = lineX + goal.side * 8;
+  ball.x = clamp(ball.x, Math.min(innerX, backX), Math.max(innerX, backX));
   ball.y = clamp(ball.y, (FIELD.height - FIELD.mouth) / 2 + 5, (FIELD.height + FIELD.mouth) / 2 - 5);
   ball.vx *= Math.pow(0.017, dt);
   ball.vy *= Math.pow(0.005, dt);
   ball.z = Math.max(0, ball.z - dt * 24);
 }
 
+// One action's trail: a coloured ribbon that thickens toward the ball,
+// plus — for shots — a pale dashed "laser" line and a bright core.
 function drawTrace(ctx, state, action) {
-  if (!action || !action.points.length) return;
-  const age = state.time - (action.ended ?? action.started);
-  const goal = action.kind === 'shot' && state.phase === 'goal';
-  const duration = goal ? 1.82 : action.ended ? 0.95 : 2.35;
-  const fade = clamp(1 - age / duration, 0, 1);
+  if (!action || action.points.length === 0) return;
+  const inCelebration = action.kind === 'shot' && state.phase === 'goal';
+  const lifetime = inCelebration ? 1.82 : action.ended ? 0.95 : 2.35;
+  const fade = clamp(1 - (state.time - (action.ended ?? action.started)) / lifetime, 0, 1);
   if (fade <= 0) return;
-  const pigment = SIDES[action.player.team].light;
   const points = action.points;
-  const shot = action.kind === 'shot';
+  const isShot = action.kind === 'shot';
+  const pigment = SIDES[action.player.team].light;
   ctx.save();
   ctx.lineCap = 'round';
-  if (shot) {
+  if (isShot) {
     ctx.globalAlpha = fade * 0.90;
     ctx.setLineDash([3, 7]);
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = '#ebf0cc';
     ctx.beginPath();
     points.forEach((p, index) => {
-      const point = project(p.x, p.y);
-      if (index === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
+      const px = project(p.x, p.y);
+      if (index === 0) ctx.moveTo(px.x, px.y);
+      else ctx.lineTo(px.x, px.y);
     });
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  const thickness = shot ? 6.5 : 5;
-  for (let index = 1; index < points.length; index++) {
-    const a = project(points[index - 1].x, points[index - 1].y, points[index - 1].z);
-    const b = project(points[index].x, points[index].y, points[index].z);
-    const hover = index / points.length;
-    ctx.globalAlpha = fade * (0.43 + hover * 0.57);
-    ctx.lineWidth = thickness * (0.35 + hover * 0.65);
+  const baseWidth = isShot ? 6.5 : 5;
+  for (let i = 1; i < points.length; i++) {
+    const a = project(points[i - 1].x, points[i - 1].y, points[i - 1].z);
+    const b = project(points[i].x, points[i].y, points[i].z);
+    const along = i / points.length;
+    ctx.globalAlpha = fade * (0.43 + along * 0.57);
+    ctx.lineWidth = baseWidth * (0.35 + along * 0.65);
     ctx.strokeStyle = pigment;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -144,13 +179,13 @@ function drawTrace(ctx, state, action) {
   }
   if (points.length > 1) {
     ctx.globalAlpha = fade * 0.75;
-    ctx.lineWidth = shot ? 2.1 : 1.55;
+    ctx.lineWidth = isShot ? 2.1 : 1.55;
     ctx.strokeStyle = '#fff7d8';
     ctx.beginPath();
     points.forEach((p, index) => {
-      const point = project(p.x, p.y, p.z);
-      if (index === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
+      const px = project(p.x, p.y, p.z);
+      if (index === 0) ctx.moveTo(px.x, px.y);
+      else ctx.lineTo(px.x, px.y);
     });
     ctx.stroke();
   }
@@ -163,12 +198,24 @@ export function drawBallTrails(ctx, state) {
   drawTrace(ctx, state, state.lastShot);
 }
 
+// Pentagon spot layout, as multiples of the ball radius where relevant.
+function ballSpots(radius) {
+  return [
+    [0, 0, 2.9],
+    [-radius * 0.73, -1.3, 1.7],
+    [radius * 0.55, -radius * 0.52, 1.5],
+    [1.2, radius * 0.73, 1.6],
+  ];
+}
+
 export function drawBall(ctx, state) {
-  const { ball } = state;
+  const ball = state.ball;
   const ground = project(ball.x, ball.y);
   const air = project(ball.x, ball.y, ball.z);
   const radius = ball.owner ? 6.2 : 7.7;
   ctx.save();
+  // A high ball gets a dashed drop line and a ringed shadow so its height
+  // reads at a glance.
   if (ball.z > 13) {
     ctx.strokeStyle = '#fff4c2';
     ctx.lineWidth = 2.1;
@@ -179,17 +226,19 @@ export function drawBall(ctx, state) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  const shadowX = ground.x + 4 + ball.z * 0.08;
   ctx.strokeStyle = '#e8f5c8aa';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.ellipse(ground.x + 4 + ball.z * 0.08, ground.y + 3, 10.5 + ball.z * 0.03, 5.3, -0.15, 0, Math.PI * 2);
+  ctx.ellipse(shadowX, ground.y + 3, 10.5 + ball.z * 0.03, 5.3, -0.15, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = '#091c1fbb';
   ctx.beginPath();
-  ctx.ellipse(ground.x + 4 + ball.z * 0.08, ground.y + 3, 9.5 + ball.z * 0.03, 4.5, -0.15, 0, Math.PI * 2);
+  ctx.ellipse(shadowX, ground.y + 3, 9.5 + ball.z * 0.03, 4.5, -0.15, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.translate(air.x, air.y);
+  // Halo ring, warmer while carried.
   ctx.strokeStyle = '#0e302d';
   ctx.lineWidth = 5.4;
   ctx.beginPath();
@@ -208,7 +257,6 @@ export function drawBall(ctx, state) {
     ctx.lineTo(radius + 9, 0);
     ctx.stroke();
   }
-
   const tone = ctx.createRadialGradient(-2, -3, 0, 0, 1, radius + 1);
   tone.addColorStop(0.2, '#fffff0');
   tone.addColorStop(0.72, '#faf1d8');
@@ -217,16 +265,21 @@ export function drawBall(ctx, state) {
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
   ctx.fill();
+  // Pentagon spots, rotated by position so the ball appears to roll.
   ctx.fillStyle = '#192a2e';
   ctx.rotate((ball.x + ball.y * 0.55) * 0.05);
-  for (const [x, y, size] of [[0, 0, 2.9], [-radius * 0.73, -1.3, 1.7], [radius * 0.55, -radius * 0.52, 1.5], [1.2, radius * 0.73, 1.6]]) {
-    ctx.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const angle = i * Math.PI * 0.4 - Math.PI / 2;
-      ctx.lineTo(x + Math.cos(angle) * size, y + Math.sin(angle) * size);
-    }
-    ctx.closePath();
-    ctx.fill();
+  for (const [spotX, spotY, size] of ballSpots(radius)) {
+    drawPentagon(ctx, spotX, spotY, size);
   }
   ctx.restore();
+}
+
+function drawPentagon(ctx, cx, cy, size) {
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const angle = i * Math.PI * 0.4 - Math.PI / 2;
+    ctx.lineTo(cx + Math.cos(angle) * size, cy + Math.sin(angle) * size);
+  }
+  ctx.closePath();
+  ctx.fill();
 }

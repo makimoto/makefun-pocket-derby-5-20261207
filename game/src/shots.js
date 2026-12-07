@@ -16,7 +16,7 @@ const CONTROL_TAPE = [];
 // through ball to No.9 RIN at 1-1; press 66:22 is JULES playing into space
 // for BO under two pressers (BO's next touch is the assist); goal 67:42 is
 // RIN's winner, 2-1, which is also the final score.
-const MARKS = { cover: 8290, press: 8515, goal: 8690 };
+const MARKS = { cover: 8290, press: 8504, goal: 8690 };
 
 export function isShot(name) {
   return name === 'fulltime' || Object.hasOwn(MARKS, name);

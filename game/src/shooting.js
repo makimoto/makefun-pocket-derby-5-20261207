@@ -1,35 +1,51 @@
+// Shooting: hold to charge, release to strike. The POWER gauge above the
+// shooter's head is a core readability element, so it is drawn only while
+// charging (and for a short beat after the strike) — never during the goal
+// celebration, where it would stamp over the scorer.
 import { strikeBall } from './ball.js';
 import { clamp, distance, FIELD, project, SIDES } from './config.js';
 import { attackDirection } from './players.js';
 
-export const MAX_CHARGE = 0.88;
+export const MAX_CHARGE = 0.88;   // seconds of holding for a full-power shot
 
 export function startCharge(state, player, automatic = false) {
   state.charge = { player, started: state.time, automatic };
 }
 
 export function chargePower(state) {
-  return clamp((state.time - (state.charge?.started ?? state.time)) / MAX_CHARGE, 0, 1);
+  const startedAt = state.charge ? state.charge.started : state.time;
+  return clamp((state.time - startedAt) / MAX_CHARGE, 0, 1);
 }
 
 export function shootBall(state, aimY = 0) {
   const power = chargePower(state);
-  const { ball } = state;
+  const ball = state.ball;
   const shooter = ball.owner;
-  const direction = attackDirection(state, shooter.team);
+  const dir = attackDirection(state, shooter.team);
   const middle = FIELD.height / 2;
-  const keeper = state.players.find(player => player.team !== shooter.team && player.role === 'keeper');
-  const corner = Math.abs(aimY) > 0.2 ? Math.sign(aimY) : keeper.y >= middle ? -1 : 1;
-  const rivals = state.players.filter(player => player.team !== shooter.team && distance(player, shooter) < 47).length;
-  const accuracy = (state.charge?.automatic ? 42 : 19) + rivals * 35 + Math.max(0, power - 0.84) * 55;
+  const keeper = state.players.find(p => p.team !== shooter.team && p.role === 'keeper');
+  // Aim at the far corner from the keeper unless the player steered it.
+  let cornerSign;
+  if (Math.abs(aimY) > 0.2) cornerSign = Math.sign(aimY);
+  else cornerSign = keeper.y >= middle ? -1 : 1;
+  // Pressure ruins accuracy: nearby opponents and an overcooked charge
+  // both spray the shot; autopilot shots are wilder than human ones.
+  const nearbyRivals = state.players
+    .filter(p => p.team !== shooter.team && distance(p, shooter) < 47).length;
+  const spray = (state.charge && state.charge.automatic ? 42 : 19)
+    + nearbyRivals * 35
+    + Math.max(0, power - 0.84) * 55;
   const target = {
-    x: direction === 1 ? FIELD.width + 24 : -24,
-    y: middle + corner * (FIELD.mouth * 0.38) + (state.random() - 0.5) * accuracy,
+    x: dir === 1 ? FIELD.width + 24 : -24,
+    y: middle + cornerSign * (FIELD.mouth * 0.38) + (state.random() - 0.5) * spray,
   };
   const pace = 373 + power * 302;
   const shot = strikeBall(state, target, {
-    kind: 'shot', power, peak: 15 + power * 69,
-    duration: clamp(distance(ball, target) / pace, 0.25, 2.65), friction: 0,
+    kind: 'shot',
+    power,
+    peak: 15 + power * 69,
+    duration: clamp(distance(ball, target) / pace, 0.25, 2.65),
+    friction: 0,
   });
   state.lastShot = shot;
   state.charge = null;
@@ -37,19 +53,20 @@ export function shootBall(state, aimY = 0) {
 }
 
 export function drawPower(ctx, state) {
-  const charge = state.charge;
-  const shot = state.lastShot;
-  // The gauge belongs to the charge and the strike, never to the celebration:
-  // once the ball is in the net (phase 'goal') it must not stamp over players.
-  if (!charge && (state.phase !== 'play' || !shot || state.time - shot.started > 0.70)) return;
-  if (state.phase !== 'play' && state.phase !== 'goal') return;
-  if (!charge && state.phase === 'goal') return;
-  const player = charge?.player ?? shot.player;
-  const point = charge ? project(player.x, player.y) : project(shot.origin.x, shot.origin.y);
-  const power = charge ? chargePower(state) : shot.power;
-  const x = clamp(point.x, 69, 1211);
-  const y = point.y - 58;
+  const charging = state.charge;
+  const recentShot = state.lastShot;
+  if (state.phase === 'goal') return;              // celebration stays clean
+  if (state.phase !== 'play') return;
+  const freshStrike = recentShot && state.time - recentShot.started <= 0.70;
+  if (!charging && !freshStrike) return;
+  const player = charging ? charging.player : recentShot.player;
+  const anchor = charging
+    ? project(player.x, player.y)
+    : project(recentShot.origin.x, recentShot.origin.y);
+  const power = charging ? chargePower(state) : recentShot.power;
   const side = SIDES[player.team];
+  const x = clamp(anchor.x, 69, 1211);
+  const y = anchor.y - 58;
   ctx.save();
   ctx.fillStyle = '#0a2224';
   ctx.beginPath();
