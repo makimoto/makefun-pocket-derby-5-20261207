@@ -40,22 +40,22 @@ export function createMatch(seed) {
 }
 
 export function clockSeconds(state) {
-  const ticks = Math.min(MATCH_TICKS, state.playTicks);
-  return Math.floor(ticks / TICKS_PER_GAME_SECOND);
+  const cappedTicks = Math.min(MATCH_TICKS, state.playTicks);
+  return Math.floor(cappedTicks / TICKS_PER_GAME_SECOND);
 }
 
 export function matchClock(state) {
-  const total = clockSeconds(state);
-  const minutes = String(Math.floor(total / 60)).padStart(2, '0');
-  const seconds = String(total % 60).padStart(2, '0');
-  return `${minutes}:${seconds}`;
+  const totalSeconds = clockSeconds(state);
+  const minutePart = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+  const secondPart = String(totalSeconds % 60).padStart(2, '0');
+  return `${minutePart}:${secondPart}`;
 }
 
 // The banner line for a goal: minute, shirt number, scorer — with (OG)
 // when the last touch belonged to the other side.
-export function goalTelop(goal) {
-  const suffix = goal.own ? ' (OG)' : '';
-  return `GOAL — ${goal.minute}' No.${goal.number} ${goal.name}${suffix}`;
+export function goalTelop(goalRecord) {
+  const ownGoalSuffix = goalRecord.own ? ' (OG)' : '';
+  return `GOAL — ${goalRecord.minute}' No.${goalRecord.number} ${goalRecord.name}${ownGoalSuffix}`;
 }
 
 export function startMatch(state) {
@@ -64,26 +64,26 @@ export function startMatch(state) {
 
 // Pause play briefly with the ball at a player's feet (throw-in, corner,
 // goal kick, kickoff), showing why on the telop.
-function restart(state, player, delay, text) {
+function restart(state, taker, delay, bannerText) {
   state.phase = 'restart';
   state.press = null;
   state.charge = null;
   state.breakUntil = state.time + delay;
-  state.alert = { text, time: state.time };
-  claimBall(state, player);
-  state.ball.x = player.x;
-  state.ball.y = player.y;
-  state.events.push({ type: 'whistle', text });
+  state.alert = { text: bannerText, time: state.time };
+  claimBall(state, taker);
+  state.ball.x = taker.x;
+  state.ball.y = taker.y;
+  state.events.push({ type: 'whistle', text: bannerText });
 }
 
-function kickoff(state, team, delay, text) {
+function kickoff(state, team, delay, bannerText) {
   const taker = setFormation(state, team);
   state.ball = createBall();
   state.lastPass = null;
   state.lastShot = null;
   state.goal = null;
   state.selected = team === 0 ? taker : closestPlayer(state.players, state.ball, 0);
-  restart(state, taker, delay, text);
+  restart(state, taker, delay, bannerText);
   state.ball.x = FIELD.width / 2;
   state.ball.y = FIELD.height / 2;
   taker.shield = 1.07;
